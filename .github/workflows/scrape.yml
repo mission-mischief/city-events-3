@@ -1,0 +1,47 @@
+name: Scrape City Events — Shard 3
+
+on:
+  schedule:
+    - cron: '0 3 * * 1/2'  # 3AM UTC, every other Monday
+  workflow_dispatch:
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install requests beautifulsoup4
+
+      - name: Clean previous run outputs
+        run: rm -f city_events.csv city_events_no_signal.csv
+
+      - name: Phase 2 — Parse sitemaps
+        run: python phase2_parse_sitemaps.py
+
+      - name: Commit phase 2 checkpoint
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add sitemap_urls_events.csv
+          git diff --staged --quiet || git commit -m "chore: phase2 checkpoint $(date +'%Y-%m-%d %H:%M')" && git push
+
+      - name: Phase 3 — Scrape events
+        run: python phase3_scrape_events.py
+
+      - name: Clean events
+        run: python clean_events.py
+
+      - name: Commit results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add city_events_clean.csv
+          git diff --staged --quiet || git commit -m "chore: shard3 refresh $(date +'%Y-%m')" && git push
